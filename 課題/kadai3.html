@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>顔追跡ARメガネ</title>
+
+    <!-- A-Frame -->
+    <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+
+    <!-- MindAR -->
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-face-aframe.prod.js"></script>
+
+    <style>
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        #trackingVideo {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- 目の判定用カメラ -->
+    <video id="trackingVideo" autoplay muted playsinline>
+    </video>
+
+    <!-- AR画面 -->
+    <a-scene mindar-face embedded renderer="colorManagement: true;" vr-mode-ui="enabled: false"
+        device-orientation-permission-ui="enabled: false">
+
+        <a-entity mindar-face-target="anchorIndex: 168">
+
+            <a-gltf-model id="accessory" src="./megane1(2).glb" position="-0.07 0 0.1" rotation="0 0 0"
+                scale="0.7 0.7 0.7">
+            </a-gltf-model>
+
+        </a-entity>
+
+        <a-camera position="0 0 0"></a-camera>
+
+    </a-scene>
+
+    <!-- MediaPipe -->
+    <script type="module">
+
+        import {
+            FaceLandmarker,
+            FilesetResolver
+        } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+        const accessory = document.getElementById("accessory");
+        const video = document.getElementById("trackingVideo");
+
+        let faceLandmarker = null;
+
+        let currentMode = "open";
+
+        let lastVideoTime = -1;
+
+        // 通常のメガネ
+        function toMegane1() {
+
+            if (currentMode === "open") return;
+
+            currentMode = "open";
+
+            accessory.setAttribute(
+                "src",
+                "./megane1(2).glb"
+            );
+
+            accessory.setAttribute(
+                "position",
+                "-0.07 0 0.1"
+            );
+
+            accessory.setAttribute(
+                "rotation",
+                "0 0 0"
+            );
+
+            accessory.setAttribute(
+                "scale",
+                "0.7 0.7 0.7"
+            );
+
+            console.log("通常のメガネに切り替え");
+        }
+
+        // カード型メガネ
+        function toMegane2() {
+
+            if (currentMode === "closed") return;
+
+            currentMode = "closed";
+
+            accessory.setAttribute(
+                "src",
+                "./megane2_size_matched.glb"
+            );
+
+            accessory.setAttribute(
+                "position",
+                "-0.07 0 -0.1"
+            );
+
+            accessory.setAttribute(
+                "rotation",
+                "0 -180 0"
+            );
+
+            accessory.setAttribute(
+                "scale",
+                "0.7 0.7 0.7"
+            );
+
+            console.log("カード型メガネに切り替え");
+        }
+
+        // MediaPipe初期化
+        async function initialize() {
+
+            try {
+
+                console.log("MediaPipe初期化中...");
+
+                const vision = await FilesetResolver.forVisionTasks(
+                    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+                );
+
+                faceLandmarker =
+                    await FaceLandmarker.createFromOptions(
+                        vision,
+                        {
+                            baseOptions: {
+                                modelAssetPath:
+                                    "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
+                            },
+
+                            runningMode: "VIDEO",
+
+                            outputFaceBlendshapes: true,
+
+                            numFaces: 1
+                        }
+                    );
+
+                console.log("MediaPipe準備完了");
+
+                // 目の判定用カメラ
+                const stream =
+                    await navigator.mediaDevices.getUserMedia({
+
+                        video: {
+                            facingMode: "user",
+                            width: 640,
+                            height: 480
+                        },
+
+                        audio: false
+
+                    });
+
+                video.srcObject = stream;
+
+                await video.play();
+
+                console.log("目の開閉判定開始");
+
+                detectEyes();
+
+            } catch (error) {
+
+                console.error(
+                    "初期化エラー:",
+                    error
+                );
+
+                alert(
+                    "目の開閉判定を開始できませんでした。F12のConsoleを確認してください。"
+                );
+
+            }
+        }
+
+        // 目の開閉判定
+        function detectEyes() {
+
+            requestAnimationFrame(detectEyes);
+
+            if (!faceLandmarker) return;
+
+            if (video.readyState < 2) return;
+
+            // 同じ映像フレームを重複処理しない
+            if (video.currentTime === lastVideoTime) return;
+
+            lastVideoTime = video.currentTime;
+
+            try {
+
+                const result =
+                    faceLandmarker.detectForVideo(
+                        video,
+                        performance.now()
+                    );
+
+                if (
+                    !result.faceBlendshapes ||
+                    result.faceBlendshapes.length === 0
+                ) {
+                    return;
+                }
+
+                const categories =
+                    result.faceBlendshapes[0].categories;
+
+                const leftEye = categories.find(
+                    item =>
+                        item.categoryName === "eyeBlinkLeft"
+                );
+
+                const rightEye = categories.find(
+                    item =>
+                        item.categoryName === "eyeBlinkRight"
+                );
+
+                if (!leftEye || !rightEye) return;
+
+                const leftScore = leftEye.score;
+                const rightScore = rightEye.score;
+
+                console.log(
+                    "左目:",
+                    leftScore.toFixed(2),
+                    "右目:",
+                    rightScore.toFixed(2)
+                );
+
+                // 片目でも強く閉じたらカード型
+                if (
+                    leftScore > 0.40 ||
+                    rightScore > 0.40
+                ) {
+                    toMegane2();
+                }
+
+                // 両目が十分に開いたら通常型
+                else if (
+                    leftScore < 0.25 &&
+                    rightScore < 0.25
+                ) {
+                    toMegane1();
+                }
+
+            } catch (error) {
+
+                console.error(
+                    "目の判定エラー:",
+                    error
+                );
+
+            }
+        }
+
+        // 起動
+        initialize();
+
+    </script>
+
+</body>
+
+</html>
