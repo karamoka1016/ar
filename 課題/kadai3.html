@@ -1,18 +1,10 @@
 <!DOCTYPE html>
 <html lang="ja">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>顔追跡ARメガネ</title>
-
-    <!-- A-Frame -->
     <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
-
-    <!-- MindAR -->
     <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-face-aframe.prod.js"></script>
-
     <style>
         html,
         body {
@@ -27,14 +19,10 @@
         }
     </style>
 </head>
-
 <body>
 
-    <!-- 目の判定用カメラ -->
     <video id="trackingVideo" autoplay muted playsinline>
     </video>
-
-    <!-- AR画面 -->
     <a-scene mindar-face embedded renderer="colorManagement: true;" vr-mode-ui="enabled: false"
         device-orientation-permission-ui="enabled: false">
 
@@ -50,7 +38,6 @@
 
     </a-scene>
 
-    <!-- MediaPipe -->
     <script type="module">
 
         import {
@@ -127,7 +114,6 @@
             console.log("カード型メガネに切り替え");
         }
 
-        // MediaPipe初期化
         async function initialize() {
 
             try {
@@ -193,7 +179,6 @@
             }
         }
 
-        // 目の開閉判定
         function detectEyes() {
 
             requestAnimationFrame(detectEyes);
@@ -202,7 +187,6 @@
 
             if (video.readyState < 2) return;
 
-            // 同じ映像フレームを重複処理しない
             if (video.currentTime === lastVideoTime) return;
 
             lastVideoTime = video.currentTime;
@@ -247,7 +231,6 @@
                     rightScore.toFixed(2)
                 );
 
-                // 片目でも強く閉じたらカード型
                 if (
                     leftScore > 0.40 ||
                     rightScore > 0.40
@@ -255,7 +238,6 @@
                     toMegane2();
                 }
 
-                // 両目が十分に開いたら通常型
                 else if (
                     leftScore < 0.25 &&
                     rightScore < 0.25

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Document</title>
+    <link rel="icon" href="data:,">
+    <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/projapayuri/aframe-vr-kit@v0.3.0/vr-kit.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/aframe-extras@7.6.0/dist/aframe-extras.min.js"></script>
+    <style>
+        #hud {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            z-index: 999;
+        }
+
+        select {
+            font-size: 18px;
+            padding: 4px 8px;
+            width: 200px;
+        }
+
+        footer {
+            position: fixed;
+            bottom: 10px;
+            left: 10px;
+            z-index: 1000;
+            color: black;
+        }
+
+        footer a {
+            color: blue;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="hud">
+        <select name="" id="avatarChoice">
+            <option value="robot.glb">ロボット</option>
+            <option value="wolf.glb">狼</option>
+        </select>
+        <p id="countText">0 / 3</p>
+        <p id="resultText"></p>
+    </div>
+
+    <footer>
+        <a href="https://poly.pizza/m/faUostvShTI">Ocean</a>
+        by Poly by Google
+        [<a href="https://creativecommons.org/licenses/by/3.0/">CC-BY</a>]
+        via Poly Pizza
+    </footer>
+
+    <audio id="getBoxSound" src="getBox.mp3" preload="auto"></audio>
+
+    <a-scene>
+        <a-sky color="lightblue"></a-sky>
+
+        <a-entity id="ocean" gltf-model="ocean.glb" position="0 0 0" scale="0.3 0.3 0.3" walkable>
+        </a-entity>
+
+        <a-entity id="avatar" gltf-model="robot.glb" position="0 0 -3" scale="0.3 0.3 0.3" avatar="
+            view:third;
+            avatarDirection:180;
+            walk: Robot_Walking;
+            idle: Robot_Wave;
+            cameraFollow:false;
+            moveSpeed: 1;
+            ">
+        </a-entity>
+
+        <a-entity id="box1" gltf-model="chest.glb" position="0 0.5 -5" scale="0.7 0.7 0.7" solid></a-entity>
+        <a-entity id="box2" gltf-model="chest.glb" position="-5 1 -8" scale="0.7 0.7 0.7" solid></a-entity>
+        <a-entity id="box3" gltf-model="chest.glb" position="5 -1 -10" scale="0.7 0.7 0.7" solid></a-entity>
+    </a-scene>
+
+    <script>
+
+        const avatar = document.getElementById("avatar");
+        const avatarChoice = document.getElementById("avatarChoice");
+
+        function changeAvatar() {
+            if (avatarChoice.value === "wolf.glb") {
+                avatar.setAttribute("gltf-model", avatarChoice.value);
+                avatar.setAttribute("scale", "0.5 0.5 0.5");
+                avatar.setAttribute("avatar-motion", {
+                    walk: "Gallop",
+                    idle: "Idle"
+                });
+            }
+
+            if (avatarChoice.value === "robot.glb") {
+                avatar.setAttribute("gltf-model", avatarChoice.value);
+                avatar.setAttribute("scale", "0.3 0.3 0.3");
+                avatar.setAttribute("avatar-motion", {
+                    walk: "Robot_Walking",
+                    idle: "Robot_Wave"
+                });
+            }
+        }
+
+        avatarChoice.addEventListener("change", changeAvatar);
+
+        const box1 = document.getElementById("box1");
+        const box2 = document.getElementById("box2");
+        const box3 = document.getElementById("box3");
+
+        const boxes = [box1, box2, box3];
+
+        const countText = document.getElementById("countText");
+        const resultText = document.getElementById("resultText");
+        const getBoxSound = document.getElementById("getBoxSound");
+
+        let count = 0;
+        let isResetting = false;
+        let isCleared = false;
+
+        let box1Aru = true;
+        let box2Aru = true;
+        let box3Aru = true;
+
+        let waitingForLeave = false;
+
+        function playAnimation(box, clipName) {
+            box.removeAttribute("animation-mixer");
+
+            box.setAttribute("animation-mixer", {
+                clip: clipName,
+                loop: "once",
+                clampWhenFinished: true
+            });
+        }
+
+        function openBox(box, index) {
+            playAnimation(box, "Chest_Open");
+
+            getBoxSound.currentTime = 0;
+            getBoxSound.play();
+
+            if (index === 0) box1Aru = false;
+            if (index === 1) box2Aru = false;
+            if (index === 2) box3Aru = false;
+
+            count++;
+            countText.textContent = count + " / 3";
+
+            waitingForLeave = true;
+
+            if (count === 3) {
+                resultText.textContent = "ゲームクリア!";
+                isCleared = true;
+                avatar.setAttribute("avatar", "enabled", false);
+            }
+        }
+
+        function resetBoxes() {
+            isResetting = true;
+            resultText.textContent = "順番が違います！最初からやり直してね";
+
+            if (box1Aru === false) {
+                playAnimation(box1, "Chest_Close");
+            }
+
+            if (box2Aru === false) {
+                playAnimation(box2, "Chest_Close");
+            }
+
+            if (box3Aru === false) {
+                playAnimation(box3, "Chest_Close");
+            }
+
+            count = 0;
+            countText.textContent = "0 / 3";
+
+            setTimeout(() => {
+                box1Aru = true;
+                box2Aru = true;
+                box3Aru = true;
+
+                resultText.textContent = "";
+                isResetting = false;
+            }, 1000);
+        }
+
+
+        function checkBox() {
+            if (isResetting || isCleared) {
+                return;
+            }
+
+            if (waitingForLeave) {
+                if (!isNear(avatar, boxes[count - 1], 1.5)) {
+                    waitingForLeave = false;
+                }
+                return;
+            }
+
+            if (count < 3 && isNear(avatar, boxes[count], 1.5)) {
+                openBox(boxes[count], count);
+                return;
+            }
+
+            for (let i = 0; i < 3; i++) {
+                if (i !== count && isNear(avatar, boxes[i], 1.5)) {
+                    resetBoxes();
+                    return;
+                }
+            }
+        }
+
+
+        setInterval(checkBox, 100);
+
+    </script>
+</body>
+
+
+</html>
